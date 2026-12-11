@@ -32,7 +32,7 @@ export async function POST(req) {
       });
     }
 
-    if (!/^[A-Za-z0-9_\-:]+$/.test(key)) {
+    if (!/^[A-Za-z0-9_\-:.]+$/.test(key)) {
       return new Response(JSON.stringify({
         error: "GEMINI_API_KEY chứa ký tự không hợp lệ"
       }), {
@@ -92,7 +92,8 @@ Hãy phân tích và đánh giá độ xanh của sản phẩm này.`;
       }
     };
 
-    const url = `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=${encodeURIComponent(key)}`;
+    const model = (process.env.GEMINI_MODEL || "gemini-2.5-flash").trim();
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(key)}`;
 
     const resp = await fetch(url, {
       method: "POST",

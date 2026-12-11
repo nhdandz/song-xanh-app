@@ -49,13 +49,14 @@ async function pickFallback(exclude = []) {
 function getKey() {
   const raw = process.env.GEMINI_API_KEY || '';
   const key = raw.replace(/﻿/g, '').trim();
-  if (!key || !/^[A-Za-z0-9_\-:]+$/.test(key)) return null;
+  if (!key || !/^[A-Za-z0-9_\-:.]+$/.test(key)) return null;
   return key;
 }
 
 async function askGemini(systemPrompt, userMessage, key) {
+  const model = (process.env.GEMINI_MODEL || 'gemini-2.5-flash').trim();
   const url =
-    'https://generativelanguage.googleapis.com/v1beta/models/gemini-2.0-flash:generateContent?key=' +
+    `https://generativelanguage.googleapis.com/v1beta/models/${encodeURIComponent(model)}:generateContent?key=` +
     encodeURIComponent(key);
 
   const resp = await fetch(url, {

@@ -18,6 +18,8 @@ const ALLOWED_MIME = ["image/jpeg", "image/png", "image/webp", "image/heic", "im
 // Ảnh đã được nén ở phía client xuống cạnh dài 1024px nên bình thường chỉ
 // vài trăm KB. Mốc này chỉ để chặn yêu cầu bất thường.
 const MAX_IMAGE_BYTES = 5 * 1024 * 1024;
+const GATEWAY_TIMEOUT_MS = 45_000;
+const RETRY_DELAY_MS = 800;
 
 const PROMPT = `Bạn là chuyên gia đánh giá mức độ thân thiện với môi trường của sản phẩm tiêu dùng.
 
@@ -63,6 +65,25 @@ function json(data, status = 200) {
     status,
     headers: { "Content-Type": "application/json" },
   });
+}
+
+/** Gọi cổng AI kèm timeout và thử lại 1 lần khi lỗi mạng hoặc lỗi 5xx. */
+async function fetchVisionWithRetry(url, options) {
+  for (let attempt = 0; attempt < 2; attempt++) {
+    try {
+      const resp = await fetch(url, {
+        ...options,
+        signal: AbortSignal.timeout(GATEWAY_TIMEOUT_MS),
+      });
+      if (resp.status < 500 || attempt === 1) {
+        return resp;
+      }
+      await resp.body?.cancel().catch(() => {});
+    } catch (err) {
+      if (err?.name === "AbortError" || attempt === 1) throw err;
+    }
+    await new Promise((resolve) => setTimeout(resolve, RETRY_DELAY_MS));
+  }
 }
 
 // Mô hình hay bọc JSON trong ```json ... ``` hoặc kèm một câu dẫn, nên bóc
@@ -142,7 +163,7 @@ export async function POST(req) {
       );
     }
 
-    const resp = await fetch(`${gatewayUrl}/chat/completions`, {
+    const resp = await fetchVisionWithRetry(`${gatewayUrl}/chat/completions`, {
       method: "POST",
       headers: {
         Authorization: `Bearer ${gatewayKey}`,
@@ -221,7 +242,12 @@ export async function POST(req) {
       alternatives: Array.isArray(result.alternatives) ? result.alternatives : [],
     });
   } catch (err) {
-    console.error("/api/nhan-dien-san-pham error:", err?.message || err);
+    const cause = err?.cause?.code || err?.cause?.message || err?.cause;
+    console.error(
+      "/api/nhan-dien-san-pham error:",
+      err?.message || err,
+      cause ? `(cause: ${String(cause)})` : ""
+    );
     return json({ error: err?.message || "Lỗi server" }, 500);
   }
 }
